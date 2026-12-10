@@ -5,11 +5,17 @@
   python watch.py remove <id>          사이트 삭제
   python watch.py scan                 전체 검사 → 기록 저장 → 지난번과 달라진 점 출력
   python watch.py show <id>            사이트 상세 (항목별 상태, 변화 기록)
+  python watch.py export [id] [--csv] [-o 파일]
+                                       결과 내보내기: id 없으면 전체 요약 JSON, id 있으면 그 사이트 전체 기록 JSON,
+                                       --csv 면 전체 요약 CSV. -o 가 없으면 화면(표준 출력)에 출력
 
   --demo  를 붙이면 demo/ 폴더의 시연 데이터를 사용 (인터넷 불필요, scan 불가)
 """
 import sys
 
+import json
+
+from checker.export import export_all, export_csv, export_site
 from checker.monitor import dashboard, scan_all, site_detail
 from checker.store import Store
 from checker.tls import cert_status
@@ -87,6 +93,37 @@ def cmd_show(store, sid):
     print()
 
 
+def cmd_export(store, rest):
+    out_path = None
+    if "-o" in rest:
+        i = rest.index("-o")
+        if i + 1 >= len(rest):
+            print("-o 뒤에 저장할 파일 이름이 필요합니다.")
+            sys.exit(1)
+        out_path = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
+    as_csv = "--csv" in rest
+    rest = [a for a in rest if a != "--csv"]
+
+    if as_csv:
+        text = export_csv(store)
+    elif rest:
+        data = export_site(store, rest[0])
+        if not data:
+            print(f"사이트를 찾을 수 없습니다: {rest[0]}")
+            sys.exit(1)
+        text = json.dumps(data, ensure_ascii=False, indent=2)
+    else:
+        text = json.dumps(export_all(store), ensure_ascii=False, indent=2)
+
+    if out_path:
+        with open(out_path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        print(f"저장했습니다: {out_path}")
+    else:
+        sys.stdout.write(text.lstrip("\ufeff") + "\n")
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--demo"]
     demo = "--demo" in sys.argv
@@ -111,6 +148,8 @@ def main():
         print(f"등록했습니다: {s['name']} ({s['id']})")
     elif cmd == "remove" and rest:
         print("삭제했습니다." if store.remove_site(rest[0]) else "해당 ID가 없습니다.")
+    elif cmd == "export":
+        cmd_export(store, rest)
     elif cmd == "show" and rest:
         cmd_show(store, rest[0])
     else:

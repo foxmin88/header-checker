@@ -46,6 +46,12 @@ URL 하나를 입력하면 보안 헤더 7종과 쿠키 속성을 검사해 점�
 - HTML `<meta>` 태그로 설정한 CSP 인식 기능
 - 요청마다 바뀌는 CSP nonce 값은 변화 비교에서 제외 (잘못된 "값 변경" 감지 방지)
 
+### 4단계 — 결과 내보내기
+
+- 전체 요약 JSON, 사이트별 전체 기록 JSON, 엑셀용 요약 CSV 다운로드 기능
+- 인쇄 / PDF 저장 기능 (인쇄용 화면 규칙으로 버튼·입력칸 제외, 표와 상세 내용만 출력)
+- CLI `watch.py export` 명령
+
 ---
 
 ## 동작 흐름
@@ -82,8 +88,9 @@ URL 하나를 입력하면 보안 헤더 7종과 쿠키 속성을 검사해 점�
 - **인증서 감시** — 만료일, 남은 일수, 발급 기관, SHA-256 지문, TLS 버전 표시. 30일 이내 만료 강조
 - **항목별 상태 평가** — 핵심 / CSP / 낮은 비중 / 참고로 구분 표시, 항목마다 개선 방법 제시
 - **오프라인 모드** — 저장된 기록만으로 전체 화면 동작 (`--demo`)
+- **결과 내보내기** — 전체 요약 JSON, 사이트별 전체 기록 JSON, 엑셀용 요약 CSV, 인쇄 / PDF 저장 (오프라인 모드에서도 동작)
 - **단일 URL 즉시 검사** — 저장 없이 바로 결과 확인 (웹 `/single`, API `/check`, `cli.py`)
-- **보안** — SSRF 방어, IP별 요청 제한(분당 10회), 변경 요청은 JSON만 허용, 화면 출력은 textContent만 사용
+- **보안** — SSRF 방어, IP별 요청 제한(분당 10회), 변경 요청은 JSON만 허용, 화면 출력은 textContent만 사용, CSV 수식 실행 방지
 
 ## 평가 기준
 
@@ -128,6 +135,9 @@ python watch.py add example.com 예시   # 사이트 등록
 python watch.py remove example.com    # 사이트 삭제
 python watch.py show www.naver.com    # 항목별 상태 + 변화 기록
 python watch.py list --demo           # 오프라인 데이터로 보기
+python watch.py export -o all.json    # 전체 요약 JSON 저장
+python watch.py export www.naver.com -o naver.json   # 사이트 전체 기록 JSON 저장
+python watch.py export --csv -o all.csv             # 엑셀용 요약 CSV 저장
 
 python cli.py naver.com               # URL 하나 즉시 검사 (저장 안 함)
 python cli.py naver.com --json
@@ -146,6 +156,9 @@ python cli.py naver.com --json
 | DELETE | `/api/sites/<id>` | 사이트 삭제 |
 | POST | `/api/scan` | 전체 검사 후 기록 저장 |
 | POST | `/api/sites/<id>/scan` | 한 사이트만 검사 |
+| GET | `/api/export.json` | 전체 요약 내보내기 (JSON 파일 다운로드) |
+| GET | `/api/export.csv` | 전체 요약 내보내기 (CSV 파일 다운로드, 엑셀용 UTF-8 BOM) |
+| GET | `/api/sites/<id>/export.json` | 사이트 전체 검사 기록 내보내기 (JSON 파일 다운로드) |
 
 POST·DELETE는 `Content-Type: application/json` 요청만 허용.
 
@@ -167,7 +180,7 @@ python scripts/update_hsts_preload.py  # 크롬 HSTS preload 목록 갱신 (인�
 python -m unittest discover -s tests -t .
 ```
 
-검사 규칙, 변화 비교, 저장소, 인증서 상태, preload 조회, meta CSP 파싱 검증.
+검사 규칙, 변화 비교, 저장소, 인증서 상태, preload 조회, meta CSP 파싱, 결과 내보내기 검증.
 인터넷 없이 실행 가능, meta CSP 수집은 테스트 안에서 로컬 서버를 띄워 실제 수집 경로로 확인.
 
 ---
@@ -191,6 +204,7 @@ header-checker/
 │   ├── store.py        # 사이트 목록·검사 기록 JSON 저장
 │   ├── diff.py         # 직전 기록과 비교
 │   ├── monitor.py      # 검사 → 저장 → 비교, 대시보드 데이터
+│   ├── export.py       # 결과 내보내기 (JSON, CSV)
 │   └── data/hsts_preload.txt.gz  # preload 목록 사본 (인터넷 없이 조회)
 ├── static/
 │   ├── dashboard.html  # 감시 대시보드
@@ -210,9 +224,9 @@ header-checker/
 - [x] 인증서 만료일·남은 일수, 30일 이내 강조 — 구현 완료
 - [x] 오프라인 모드 — 구현 완료
 - [x] HSTS preload 확인, HTML meta CSP 인식 — 구현 완료
+- [x] 결과 내보내기 (JSON, CSV, 인쇄 / PDF) — 구현 완료
 - [ ] DNS rebinding 방어 — 검사한 IP로 직접 연결하도록 고정 필요
 - [ ] 자동 예약 실행과 알림 — 주기적 실행, 메일·메신저 알림
-- [ ] 결과 내보내기 — JSON 다운로드, 인쇄용 보고서
 
 ## 한계
 

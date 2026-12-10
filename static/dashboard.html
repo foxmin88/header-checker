@@ -85,6 +85,29 @@
   .timeline > li { padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .legend { color: var(--muted); font-size: .85rem; margin: 10px 2px 0; }
   .empty { padding: 28px; text-align: center; color: var(--muted); }
+  a.btn { display: inline-block; padding: 9px 14px; font-weight: 600; text-decoration: none; color: var(--accent);
+    border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+  .export { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .export .sub { margin-right: 4px; }
+  .print-only { display: none; }
+
+  /* 인쇄 / PDF 저장: 버튼·입력칸은 숨기고 표와 상세 내용만, 흰 바탕에 검은 글씨 */
+  @media print {
+    :root { --bg: #fff; --surface: #fff; --ink: #000; --muted: #444; --line: #bbb;
+      --pass-bg: #fff; --warn-bg: #fff; --fail-bg: #fff; --info-bg: #fff; }
+    body { font-size: 11px; }
+    main { max-width: none; padding: 0; }
+    .toolbar, .export, #msg, button, form, a.btn { display: none !important; }
+    .print-only { display: block; color: var(--muted); margin: 0 0 8px; }
+    .chip { border: 1px solid currentColor; }
+    tbody tr { cursor: default; }
+    tbody tr.selected { background: none; }
+    .card { border-color: var(--line); }
+    #detail { break-before: page; margin-top: 0; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    tr, .items li, .timeline > li { break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -108,6 +131,14 @@
   </header>
 
   <div id="msg" role="status"></div>
+
+  <div class="export" aria-label="결과 내보내기">
+    <span class="sub">결과 내보내기</span>
+    <a class="btn" href="/api/export.json" download>전체 JSON</a>
+    <a class="btn" href="/api/export.csv" download>요약 CSV (엑셀)</a>
+    <button id="printBtn" class="ghost" type="button">인쇄 / PDF 저장</button>
+  </div>
+  <p id="printInfo" class="print-only"></p>
 
   <section class="card table-wrap">
     <table>
@@ -221,8 +252,12 @@ async function showDetail(id) {
   const left = el("div");
   left.append(el("h2", "", d.site.name), el("div", "sub", d.site.url));
   head.append(left);
+  const actions = el("div", "toolbar");
+  const exp = el("a", "btn", "기록 내보내기 (JSON)");
+  exp.href = "/api/sites/" + encodeURIComponent(id) + "/export.json";
+  exp.setAttribute("download", "");
+  actions.append(exp);
   if (!DEMO) {
-    const actions = el("div", "toolbar");
     const scan = el("button", "", "이 사이트만 검사");
     scan.addEventListener("click", () => runScan("/api/sites/" + encodeURIComponent(id) + "/scan", scan));
     const del = el("button", "ghost", "목록에서 삭제");
@@ -233,8 +268,8 @@ async function showDetail(id) {
       catch (e) { say(e.message, true); }
     });
     actions.append(scan, del);
-    head.append(actions);
   }
+  head.append(actions);
   box.append(head);
 
   const lt = d.latest;
@@ -310,6 +345,12 @@ async function runScan(path, btn) {
 }
 
 $("scanBtn").addEventListener("click", () => runScan("/api/scan", $("scanBtn")));
+$("printBtn").addEventListener("click", () => {
+  $("printInfo").textContent = `출력 시각 ${new Date().toLocaleString("ko-KR")}` +
+    (selected ? " · 선택한 사이트의 상세 내용 포함" : " · 사이트를 선택하면 상세 내용도 함께 출력") +
+    (DEMO ? " · 오프라인 모드 데이터" : "");
+  window.print();
+});
 $("addForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {

@@ -12,16 +12,22 @@ API :  GET  /check?url=https://example.com    URL 하나 검사 (기존 API, 저
        DELETE /api/sites/<id>                 사이트 삭제
        POST /api/scan                         전체 검사 후 기록 저장
        POST /api/sites/<id>/scan              한 사이트만 검사
+       GET  /api/export.json                  전체 요약 내보내기 (JSON 파일)
+       GET  /api/export.csv                   전체 요약 내보내기 (CSV 파일, 엑셀용)
+       GET  /api/sites/<id>/export.json       사이트 전체 검사 기록 내보내기 (JSON 파일)
 """
 import os
 import sys
 import time
 from collections import defaultdict, deque
 
+import json
+
 import requests
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 
 from checker import analyze
+from checker.export import export_all, export_csv, export_site, filename
 from checker.monitor import dashboard, scan_site, site_detail
 from checker.ssrf import UnsafeURL
 from checker.store import Store
@@ -172,6 +178,37 @@ def api_scan_one(sid):
     if not site:
         return jsonify(error="사이트를 찾을 수 없습니다."), 404
     return jsonify(results=_scan([site]))
+
+
+# ---------------- 내보내기 (오프라인 모드에서도 동작) ----------------
+def _download(body: str, mimetype: str, name: str) -> Response:
+    return Response(body, mimetype=mimetype,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _json_text(data) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+@app.get("/api/export.json")
+def api_export_json():
+    return _download(_json_text(export_all(store)), "application/json", filename("json"))
+
+
+@app.get("/api/export.csv")
+def api_export_csv():
+    return _download(export_csv(store), "text/csv", filename("csv"))
+
+
+@app.get("/api/sites/<sid>/export.json")
+def api_export_site(sid):
+    try:
+        data = export_site(store, sid)
+    except ValueError:
+        data = None
+    if not data:
+        return jsonify(error="사이트를 찾을 수 없습니다."), 404
+    return _download(_json_text(data), "application/json", filename("json", sid))
 
 
 if __name__ == "__main__":

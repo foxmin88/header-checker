@@ -43,6 +43,20 @@ SHORT = {"hsts": "HSTS", "nosniff": "nosniff", "frame": "프레임", "csp": "CSP
 OUT = Path(__file__).resolve().parent.parent / "docs" / "accuracy.md"
 
 
+def _csp_note(c):
+    """표에 넣을 CSP 상태 한 줄 요약 (명사형)."""
+    msg = c["message"]
+    if c["status"] == "pass":
+        return "스크립트 출처 제한"
+    if "Report-Only" in msg:
+        return "Report-Only만 적용 (차단 안 함)"
+    if "제한하지 않습니다" in msg:
+        return "스크립트 출처 제한 없음"
+    if ":" in msg:
+        return "약화 설정 (" + msg.split(":", 1)[1].strip() + ")"
+    return "CSP 없음"
+
+
 def curl_headers(url):
     out = subprocess.run(
         ["curl", "-s", "-o", "/dev/null", "-D", "-", "-A", USER_AGENT, "--max-time", "8", url],
@@ -85,11 +99,11 @@ def main():
         core_miss = [SHORT[c["id"]] for c in v2 if c["tier"] == "core" and c["status"] != "pass"]
         relieved = [SHORT.get(c["id"], c["id"]) for c in v1 if c["points"] < c["max"]
                     and next((x for x in v2 if x["id"] == c["id"]), {}).get("tier") == "info"]
-        csp_note = next(c for c in v2 if c["id"] == "csp")["message"].split(".")[0]
+        csp_note = _csp_note(next(c for c in v2 if c["id"] == "csp"))
         rows.append(
             f"| {name} | **{s1['grade']}** ({s1['percent']}%) | {', '.join(v1_lost) or '-'} "
             f"| **{s2['core_passed']}/3** {('(' + ', '.join(core_miss) + ' 없음)') if core_miss else ''} "
-            f"| {s2['csp_label']} — {csp_note} | {', '.join(relieved) or '-'} |")
+            f"| {csp_note if s2['csp_status'] == 'fail' else s2['csp_label'] + ': ' + csp_note} | {', '.join(relieved) or '-'} |")
 
         mine = {k for k in COMPARE_HEADERS if k in f.headers}
         theirs = {k for k in COMPARE_HEADERS if k in curl_headers(f.final_url)}
@@ -114,13 +128,13 @@ def main():
 
 ## 1. 무엇을 "정확도"로 보았나
 
-이 도구의 판정은 두 단계입니다. 둘을 따로 확인했습니다.
+도구의 판정은 두 단계로 구성, 각각 따로 확인.
 
 1. **수집 정확도** — 응답 헤더를 제대로 읽어오는가?
-   도구가 읽은 헤더와 `curl`로 따로 받은 헤더의 있음/없음을 비교했습니다. (2절)
+   도구가 읽은 헤더와 `curl`로 따로 받은 헤더의 있음/없음 비교 (2절)
 2. **판정 정확도** — 정상 운영 중인 사이트를 "위험"으로 잘못 판정하지 않는가?
-   같은 헤더에 기존 기준(v1)과 새 기준(v2)을 동시에 적용해 비교했습니다. (3절)
-   헤더는 사이트마다 **한 번만** 받았으므로 두 결과의 차이는 오직 평가 기준 때문입니다.
+   같은 헤더에 기존 기준(v1)과 새 기준(v2)을 동시에 적용해 비교 (3절)
+   헤더는 사이트마다 **한 번만** 수집 → 두 결과의 차이는 오직 평가 기준에서 발생
 
 ## 2. 수집 정확도: 도구 vs curl
 
@@ -131,7 +145,7 @@ def main():
 {chr(10).join(agree_rows)}
 
 **전체 일치율: {total_agree}/{total_cmp} ({round(total_agree / total_cmp * 100, 1) if total_cmp else 0}%)**
-불일치가 있다면 두 요청 사이에 서버가 다른 응답을 준 경우입니다(로드밸런서·A/B 테스트 등).
+불일치 발생 시 원인: 두 요청 사이에 서버가 다른 응답을 준 경우 (로드밸런서·A/B 테스트 등)
 
 ## 3. 판정 정확도: 기존 기준(v1) vs 새 기준(v2)
 
@@ -143,8 +157,8 @@ def main():
 
 ### preload 목록과 HTML meta CSP 확인
 
-HSTS 헤더가 없어도 브라우저 내장 HSTS 목록(preload)에 있으면 HTTPS가 강제되고,
-CSP는 HTML `<meta>` 태그로도 설정할 수 있습니다. v2는 둘 다 확인합니다.
+HSTS 헤더가 없어도 브라우저 내장 HSTS 목록(preload)에 있으면 HTTPS 강제,
+CSP는 HTML `<meta>` 태그로도 설정 가능 → v2에서 둘 다 확인.
 (preload 목록: {list_info()})
 
 | 사이트 | HSTS 헤더 | preload 등록 | meta CSP |
@@ -152,10 +166,10 @@ CSP는 HTML `<meta>` 태그로도 설정할 수 있습니다. v2는 둘 다 확�
 {chr(10).join(extra_rows)}
 
 ### 읽는 법
-- **v1**은 모든 항목 점수를 더해 A~F 한 글자로 요약했습니다. CSP 하나가 25/85점(29%)이라 CSP가 없으면
-  다른 항목이 모두 좋아도 C 이하가 되고, 브라우저가 기본값으로 처리하는 Referrer-Policy까지 감점했습니다.
-  그 결과 정상 운영 중인 대형 사이트 대부분이 D~F를 받았습니다.
-- **v2**는 한 글자 등급 대신 **항목별 상태**를 보여줍니다.
+- **v1**: 모든 항목 점수를 더해 A~F 한 글자로 요약. CSP 하나가 25/85점(29%)이라 CSP가 없으면
+  다른 항목이 모두 좋아도 C 이하, 브라우저가 기본값으로 처리하는 Referrer-Policy까지 감점.
+  그 결과 정상 운영 중인 대형 사이트 대부분이 D~F 등급.
+- **v2**: 한 글자 등급 대신 **항목별 상태** 표시.
   - 핵심(HSTS, nosniff, 프레임 삽입 차단): 효과가 크고 한 줄로 넣을 수 있어 "없으면 보완 필요"로 판정
   - CSP: 가장 효과가 크지만 도입이 어려워 핵심과 **분리** 표시. Report-Only는 "개선 권장"으로 부분 인정
   - Referrer-Policy, X-XSS-Protection: **감점 없음**, 참고로만 표시
@@ -175,18 +189,18 @@ CSP는 HTML `<meta>` 태그로도 설정할 수 있습니다. v2는 둘 다 확�
 
 ## 5. 한계
 
-- **preload 목록은 저장해 둔 사본**: 크로미움 공식 목록을 받아 `checker/data/hsts_preload.txt.gz` 로 넣어 두었습니다.
-  인터넷 없이 동작하는 대신, 최신 상태는 `python scripts/update_hsts_preload.py` 로 갱신해야 합니다.
-  (구글 `google.com` 은 이 목록에 없어서 HSTS "없음"이 맞는 판정입니다.)
-- **meta CSP 는 `<head>` 안만**: 본문 앞부분(`</head>` 까지, 최대 256KB)만 읽습니다.
+- **preload 목록은 저장된 사본**: 크로미움 공식 목록을 `checker/data/hsts_preload.txt.gz` 로 저장해 사용.
+  인터넷 없이 동작하는 대신, 최신 상태 반영은 `python scripts/update_hsts_preload.py` 로 갱신 필요.
+  (구글 `google.com` 은 이 목록에 없음 → HSTS "없음"은 맞는 판정)
+- **meta CSP 는 `<head>` 안만 확인**: 본문 앞부분(`</head>` 까지, 최대 256KB)만 읽음
 - **서버가 도구에 다른 응답을 주는 경우**: 측정 당시 Microsoft는 이 도구의 요청에 브라우저와 다른
-  정적 페이지(`Server: AkamaiNetStorage`)를 돌려줘 핵심 0/3이 나왔습니다. 도구는 받은 응답을 정확히 읽었지만
-  (2절 100% 일치), 그 응답이 실제 사용자가 받는 페이지와 다를 수 있습니다.
-- **v2에서도 1개 이하인 사이트**(다음, 카카오 등)는 실제로 핵심 헤더가 빠져 있는 경우입니다.
-  기준을 완화해서 모두 "양호"로 만든 것이 아니라, 감점 사유가 타당한 항목만 남겼습니다.
-- **첫 페이지만 검사**: 로그인 후 페이지나 API 응답의 헤더는 다를 수 있습니다.
-- "정확도"의 정답지(사람이 판정한 라벨)가 없으므로, v2가 맞다는 근거는 각 기준의 근거(4절)와
-  정상 운영 사이트를 과하게 "위험" 판정하지 않는다는 점(3절)입니다.
+  정적 페이지(`Server: AkamaiNetStorage`)로 응답 → 핵심 0/3. 받은 응답은 정확히 읽었지만
+  (2절 일치), 그 응답이 실제 사용자가 받는 페이지와 다를 가능성 존재
+- **v2에서도 1개 이하인 사이트**(다음, 카카오 등): 실제로 핵심 헤더가 빠져 있는 경우.
+  기준을 완화해 모두 "양호"로 만든 것이 아닌, 감점 사유가 타당한 항목만 유지
+- **첫 페이지만 검사**: 로그인 후 페이지나 API 응답의 헤더는 다를 수 있음
+- **정답지(사람이 판정한 라벨) 없음**: v2의 타당성 근거는 기준별 근거(4절)와
+  정상 운영 사이트를 과하게 "위험"으로 판정하지 않는 결과(3절)
 """
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(doc, encoding="utf-8")

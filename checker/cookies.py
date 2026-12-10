@@ -29,14 +29,14 @@ def check_cookies(set_cookies, is_https):
         elif attrs["samesite"] == "none" and "secure" not in attrs:
             issues.append(f"{name}: SameSite=None 인데 Secure 없음")
 
+    # 비중 낮음(low): 화면용 쿠키(언어 설정 등)는 HttpOnly가 없어도 정상일 수 있다.
     title = "쿠키 보안 속성"
     if not issues:
-        return {"id": "cookies", "name": title, "status": "pass",
-                "points": 10, "max": 10,
+        return {"id": "cookies", "tier": "low", "name": title, "status": "pass",
+                "points": 5, "max": 5, "value": None,
                 "message": f"쿠키 {len(set_cookies)}개 모두 안전하게 설정되어 있습니다.", "fix": ""}
-    points = max(0, 10 - 2 * len(issues))
-    return {"id": "cookies", "name": title,
-            "status": "fail" if points <= 4 else "warn",
-            "points": points, "max": 10,
-            "message": "; ".join(issues),
+    points = max(0, 5 - len(issues))
+    return {"id": "cookies", "tier": "low", "name": title, "status": "warn",
+            "points": points, "max": 5, "value": None,
+            "message": "; ".join(issues) + " (로그인 세션 쿠키라면 꼭 보완하세요)",
             "fix": "Set-Cookie: ...; Secure; HttpOnly; SameSite=Lax"}

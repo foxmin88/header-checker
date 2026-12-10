@@ -5,7 +5,7 @@ import sys
 from checker import analyze
 from checker.ssrf import UnsafeURL
 
-ICON = {"pass": "[ OK ]", "warn": "[WARN]", "fail": "[FAIL]"}
+ICON = {"pass": "[있음]", "warn": "[권장]", "fail": "[없음]", "info": "[참고]"}
 
 
 def main():
@@ -31,11 +31,12 @@ def main():
         return
 
     print(f"\n{report['final_url']}  (HTTP {report['status_code']})")
-    print(f"등급 {report['grade']}  |  {report['score']}/{report['max_score']}점 ({report['percent']}%)\n")
+    print(f"{report['verdict']}  |  핵심 {report['core_passed']}/{report['core_total']}  |  "
+          f"CSP {report['csp_label']}  |  인증서 {report['cert_status']['label']}\n")
     for c in report["checks"]:
-        print(f"{ICON[c['status']]} {c['name']}  ({c['points']}/{c['max']})")
+        print(f"{ICON[c['status']]} [{c['tier_label']}] {c['name']}")
         print(f"       {c['message']}")
-        if c["status"] != "pass" and c["fix"]:
+        if c["status"] in ("fail", "warn") and c["fix"]:
             print(f"       → {c['fix']}")
     print()
 

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>헤더·인증서 변화 감시</title>
+<style>
+  :root {
+    --bg: #f2f4f6; --surface: #ffffff; --ink: #15212b; --muted: #5d6b78; --line: #d8dee4;
+    --pass: #1b7a4b; --warn: #a35f00; --fail: #b3261e; --info: #50606e; --accent: #1d4e89;
+    --pass-bg: #e3f3ea; --warn-bg: #fdf0dc; --fail-bg: #fbe4e2; --info-bg: #e9edf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11171c; --surface: #1a232b; --ink: #e8edf1; --muted: #93a1ad; --line: #2c3945;
+      --pass: #4cc38a; --warn: #e5a04a; --fail: #f2796f; --info: #a3b1bd; --accent: #7fb2ec;
+      --pass-bg: #173326; --warn-bg: #3a2a12; --fail-bg: #3d1c1a; --info-bg: #24303a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 80px; }
+  header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  h3 { font-size: 1rem; margin: 20px 0 8px; }
+  .lead { color: var(--muted); margin: 4px 0 0; }
+  .demo-banner { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn);
+    border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input { padding: 9px 12px; font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+  button { padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; color: #fff;
+    background: var(--accent); border: 0; border-radius: 6px; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  @media (prefers-color-scheme: dark) { button:not(.ghost) { color: #0b141b; } }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #msg { min-height: 1.5em; margin: 8px 0; font-weight: 600; }
+  #msg.error { color: var(--fail); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .82rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tbody tr.selected { background: var(--bg); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .site-name { font-weight: 700; }
+  .sub { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+  .chip { display: inline-block; padding: 1px 8px; margin: 0 4px 4px 0; border-radius: 999px;
+    font-size: .8rem; font-weight: 600; white-space: nowrap; }
+  .pass { color: var(--pass); background: var(--pass-bg); }
+  .warn { color: var(--warn); background: var(--warn-bg); }
+  .fail { color: var(--fail); background: var(--fail-bg); }
+  .info { color: var(--info); background: var(--info-bg); }
+  .verdict { font-weight: 700; }
+  .verdict.v-good { color: var(--pass); } .verdict.v-warn { color: var(--warn); } .verdict.v-bad { color: var(--fail); }
+  .cert-soon, .cert-expired, .cert-error { font-weight: 700; }
+  .cert-soon { color: var(--warn); } .cert-expired, .cert-error { color: var(--fail); }
+  .changes { margin: 0; padding: 0; list-style: none; font-size: .85rem; }
+  .changes li { margin: 0 0 2px; }
+  .changes .bad::before { content: "▼ "; } .changes .good::before { content: "▲ "; } .changes .neutral::before { content: "● "; }
+  .changes li { background: none; }
+  .changes .bad { color: var(--fail); } .changes .good { color: var(--pass); } .changes .neutral { color: var(--muted); }
+  .nochange { color: var(--muted); font-size: .85rem; }
+  #detail { margin-top: 24px; padding: 20px; }
+  .detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+  .grid > div, .items > li { min-width: 0; }
+  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .items li { border: 1px solid var(--line); border-left-width: 5px; border-radius: 6px; padding: 8px 12px; }
+  .items li.pass { border-left-color: var(--pass); background: none; color: inherit; }
+  .items li.warn { border-left-color: var(--warn); background: none; color: inherit; }
+  .items li.fail { border-left-color: var(--fail); background: none; color: inherit; }
+  .items li.info { border-left-color: var(--info); background: none; color: inherit; }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .msg { margin: 2px 0 0; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+  code { display: block; margin-top: 6px; padding: 6px 8px; font-size: .8rem; border-radius: 4px;
+    background: var(--bg); overflow-x: auto; white-space: pre; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: .9rem; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline > li { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .legend { color: var(--muted); font-size: .85rem; margin: 10px 2px 0; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div id="demoBanner" class="demo-banner" hidden>오프라인 시연 모드 — 미리 저장한 검사 기록을 보여줍니다. (새 검사·등록 불가, 일부 사이트는 시연용 가상 데이터)</div>
+
+  <header class="top">
+    <div>
+      <h1>헤더·인증서 변화 감시</h1>
+      <p class="lead">등록한 사이트를 검사할 때마다 기록하고, 지난번 검사와 달라진 점과 인증서 남은 기간을 보여줍니다.</p>
+    </div>
+    <div class="toolbar">
+      <form id="addForm" class="toolbar">
+        <input id="addUrl" type="text" placeholder="example.com" aria-label="등록할 사이트 주소" required>
+        <input id="addName" type="text" placeholder="이름 (선택)" aria-label="사이트 이름" size="10">
+        <button id="addBtn" class="ghost" type="submit">등록</button>
+      </form>
+      <button id="scanBtn" type="button">전체 검사</button>
+      <a href="/single" class="sub">URL 하나 즉시 검사 →</a>
+    </div>
+  </header>
+
+  <div id="msg" role="status"></div>
+
+  <section class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">사이트</th>
+          <th scope="col">핵심 항목 (HSTS · nosniff · 프레임 차단)</th>
+          <th scope="col">CSP</th>
+          <th scope="col">인증서</th>
+          <th scope="col">지난 검사 대비 변화</th>
+          <th scope="col">마지막 검사</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>등록된 사이트가 없습니다. 위에서 주소를 등록하세요.</div>
+  </section>
+  <p class="legend">핵심 항목: 효과가 크고 한 줄로 넣을 수 있는 헤더 · CSP: 효과가 가장 크지만 도입이 어려워 따로 표시 · ▼ 나빠짐 ▲ 좋아짐 ● 중립 변화 · 인증서 30일 이내 만료는 주황색</p>
+
+  <section id="detail" class="card" hidden></section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let DEMO = false;
+let selected = null;
+const SHORT = { hsts: "HSTS", nosniff: "nosniff", frame: "프레임" };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;   // textContent만 사용 → XSS 방지
+  return e;
+}
+function fmtTime(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  return d.toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+function say(text, isError) { $("msg").textContent = text || ""; $("msg").className = isError ? "error" : ""; }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `요청 실패 (${res.status})`);
+  return data;
+}
+
+function changeList(changes, limit) {
+  if (!changes || !changes.length) return el("span", "nochange", "변화 없음");
+  const ul = el("ul", "changes");
+  const shown = limit ? changes.slice(0, limit) : changes;
+  for (const c of shown) ul.append(el("li", c.impact, c.message));
+  if (limit && changes.length > limit) ul.append(el("li", "neutral", `외 ${changes.length - limit}건`));
+  return ul;
+}
+
+function certCell(cs) {
+  return el("span", "cert-" + cs.state, cs.label);
+}
+
+async function loadDashboard() {
+  const data = await api("/api/sites");
+  DEMO = data.demo;
+  $("demoBanner").hidden = !DEMO;
+  $("scanBtn").disabled = DEMO;
+  $("addBtn").disabled = DEMO;
+  $("addUrl").disabled = DEMO;
+  $("addName").disabled = DEMO;
+
+  const tbody = $("rows");
+  tbody.replaceChildren();
+  $("empty").hidden = data.sites.length > 0;
+  for (const s of data.sites) {
+    const tr = el("tr");
+    tr.tabIndex = 0;
+    if (s.id === selected) tr.classList.add("selected");
+    tr.addEventListener("click", () => showDetail(s.id));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") showDetail(s.id); });
+
+    const name = el("td");
+    name.append(el("div", "site-name", s.name), el("div", "sub", s.url));
+    const lt = s.latest;
+    if (!lt) {
+      const td = el("td", "sub", "아직 검사 기록 없음"); td.colSpan = 5;
+      tr.append(name, td); tbody.append(tr); continue;
+    }
+    const core = el("td");
+    core.append(el("div", "verdict v-" + lt.level, lt.verdict));
+    for (const c of lt.core) core.append(el("span", "chip " + c.status, `${SHORT[c.id] || c.id} ${c.status_label}`));
+    const csp = el("td"); csp.append(el("span", "chip " + lt.csp_status, lt.csp_label));
+    const cert = el("td"); cert.append(certCell(s.cert_status));
+    const ch = el("td"); ch.append(changeList(s.changes, 3));
+    if (s.prev_checked_at) ch.append(el("div", "sub", `${fmtTime(s.prev_checked_at)} 기록과 비교`));
+    else ch.firstChild.textContent = "첫 검사 (비교 대상 없음)";
+    const when = el("td"); when.append(el("div", "", fmtTime(lt.checked_at)), el("div", "sub", `기록 ${s.records}개`));
+    tr.append(name, core, csp, cert, ch, when);
+    tbody.append(tr);
+  }
+}
+
+async function showDetail(id) {
+  selected = id;
+  let d;
+  try { d = await api("/api/sites/" + encodeURIComponent(id)); }
+  catch (e) { say(e.message, true); return; }
+  loadDashboard().catch(() => {});
+  const box = $("detail");
+  box.replaceChildren();
+  const head = el("div", "detail-head");
+  const left = el("div");
+  left.append(el("h2", "", d.site.name), el("div", "sub", d.site.url));
+  head.append(left);
+  if (!DEMO) {
+    const actions = el("div", "toolbar");
+    const scan = el("button", "", "이 사이트만 검사");
+    scan.addEventListener("click", () => runScan("/api/sites/" + encodeURIComponent(id) + "/scan", scan));
+    const del = el("button", "ghost", "목록에서 삭제");
+    del.addEventListener("click", async () => {
+      if (!confirm(`${d.site.name} 을(를) 감시 목록에서 삭제할까요? (검사 기록 파일은 남습니다)`)) return;
+      try { await api("/api/sites/" + encodeURIComponent(id), { method: "DELETE", body: "{}" });
+            box.hidden = true; selected = null; await loadDashboard(); say("삭제했습니다."); }
+      catch (e) { say(e.message, true); }
+    });
+    actions.append(scan, del);
+    head.append(actions);
+  }
+  box.append(head);
+
+  const lt = d.latest;
+  if (!lt) { box.append(el("p", "sub", "아직 검사 기록이 없습니다.")); box.hidden = false; return; }
+
+  const grid = el("div", "grid");
+  // 왼쪽: 항목별 상태
+  const colA = el("div");
+  colA.append(el("h3", "", `항목별 상태 · ${lt.verdict}`));
+  const groups = [["core", "핵심 항목"], ["csp", "CSP (도입 어려움, 별도 표시)"], ["low", "낮은 비중"], ["info", "참고 (감점 없음)"]];
+  for (const [tier, title] of groups) {
+    const items = lt.checks.filter((c) => c.tier === tier);
+    if (!items.length) continue;
+    colA.append(el("div", "sub", title));
+    const ul = el("ul", "items");
+    for (const c of items) {
+      const li = el("li", c.status);
+      const row = el("div", "row");
+      row.append(el("span", "", c.name), el("span", "chip " + c.status, c.status_label));
+      li.append(row, el("p", "msg", c.message));
+      if (c.value) li.append(el("code", "", c.value));
+      else if ((c.status === "fail" || c.status === "warn") && c.fix) li.append(el("code", "", "권장: " + c.fix));
+      ul.append(li);
+    }
+    colA.append(ul);
+  }
+
+  // 오른쪽: 인증서 + 변화 기록
+  const colB = el("div");
+  colB.append(el("h3", "", "인증서"));
+  const dl = el("dl");
+  const cert = lt.cert || {};
+  const addRow = (k, v, cls) => { dl.append(el("dt", "", k)); dl.append(el("dd", cls || "", v ?? "-")); };
+  addRow("남은 기간", d.cert_status.label, "cert-" + d.cert_status.state);
+  if (cert.not_after) addRow("만료일", cert.not_after.slice(0, 10));
+  addRow("발급 기관", cert.issuer);
+  addRow("대상", cert.subject);
+  addRow("TLS", cert.tls_version);
+  if (cert.fingerprint_sha256) addRow("지문(SHA-256)", cert.fingerprint_sha256.slice(0, 32) + "…");
+  colB.append(dl);
+
+  colB.append(el("h3", "", "변화 기록 (최신 순)"));
+  const tl = el("ul", "timeline");
+  for (const t of d.timeline) {
+    const li = el("li");
+    li.append(el("div", "", `${fmtTime(t.checked_at)} · `));
+    li.firstChild.append(el("span", "verdict v-" + t.level, t.verdict));
+    li.append(t.first ? el("span", "nochange", "첫 검사") : changeList(t.changes));
+    tl.append(li);
+  }
+  colB.append(tl);
+
+  grid.append(colA, colB);
+  box.append(grid);
+  box.hidden = false;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function runScan(path, btn) {
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "검사 중…"; say("검사 중입니다. 사이트당 몇 초 걸립니다.");
+  try {
+    const r = await api(path, { method: "POST", body: "{}" });
+    const failed = r.results.filter((x) => !x.ok);
+    const changed = r.results.filter((x) => x.ok && x.changes > 0);
+    let text = `${r.results.length}개 검사 완료 · 변화 있음 ${changed.length}개`;
+    if (failed.length) text += ` · 실패: ` + failed.map((x) => `${x.name}(${x.error})`).join(", ");
+    say(text, failed.length > 0);
+    await loadDashboard();
+    if (selected) await showDetail(selected);
+  } catch (e) { say(e.message, true); }
+  finally { btn.disabled = DEMO; btn.textContent = label; }
+}
+
+$("scanBtn").addEventListener("click", () => runScan("/api/scan", $("scanBtn")));
+$("addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const s = await api("/api/sites", { method: "POST",
+      body: JSON.stringify({ url: $("addUrl").value.trim(), name: $("addName").value.trim() }) });
+    $("addUrl").value = ""; $("addName").value = "";
+    say(`${s.name} 등록됨. '전체 검사' 또는 상세 화면의 '이 사이트만 검사'로 첫 기록을 만드세요.`);
+    await loadDashboard();
+  } catch (e) { say(e.message, true); }
+});
+
+loadDashboard().catch((e) => say("서버에 연결할 수 없습니다: " + e.message, true));
+</script>
+</body>
+</html>

@@ -54,6 +54,8 @@
   li.pass { border-left-color: var(--pass); }
   li.warn { border-left-color: var(--warn); }
   li.fail { border-left-color: var(--fail); }
+  li.info { border-left-color: var(--muted); }
+  .verdict.v-good { color: var(--pass); } .verdict.v-warn { color: var(--warn); } .verdict.v-bad { color: var(--fail); }
   .row { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
   .pts { color: var(--muted); font-weight: 400; white-space: nowrap; }
   .msg { margin: 4px 0 0; color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
@@ -65,7 +67,7 @@
 <body>
 <main>
   <h1>헤더 점검기</h1>
-  <p class="lead">사이트 주소를 입력하면 보안 헤더와 쿠키 설정을 검사하고 고칠 방법을 알려줍니다.</p>
+  <p class="lead"><a href="/">← 감시 대시보드</a><br>사이트 주소를 입력하면 보안 헤더와 쿠키 설정을 검사하고 고칠 방법을 알려줍니다.</p>
 
   <form id="form">
     <input id="url" type="text" placeholder="example.com" autocomplete="off" aria-label="검사할 사이트 주소" required>
@@ -96,9 +98,10 @@ function render(data) {
   report.replaceChildren();
 
   const summary = el("div", "summary");
-  summary.append(el("div", "grade " + data.grade, data.grade));
   const info = el("p");
-  info.append(el("strong", "", `${data.score} / ${data.max_score}점 (${data.percent}%)`));
+  info.append(el("strong", "verdict v-" + data.level, data.verdict));
+  info.append(document.createElement("br"));
+  info.append(document.createTextNode(`핵심 ${data.core_passed}/${data.core_total} · CSP ${data.csp_label} · 인증서 ${data.cert_status.label}`));
   info.append(document.createElement("br"));
   info.append(document.createTextNode(`${data.final_url} · HTTP ${data.status_code}`));
   summary.append(info);
@@ -108,9 +111,9 @@ function render(data) {
   for (const c of data.checks) {
     const li = el("li", c.status);
     const row = el("div", "row");
-    row.append(el("span", "", c.name), el("span", "pts", `${c.points}/${c.max}`));
+    row.append(el("span", "", c.name), el("span", "pts", `${c.tier_label} · ${c.status_label}`));
     li.append(row, el("p", "msg", c.message));
-    if (c.status !== "pass" && c.fix) li.append(el("code", "", c.fix));
+    if ((c.status === "fail" || c.status === "warn") && c.fix) li.append(el("code", "", c.fix));
     list.append(li);
   }
   report.append(list);

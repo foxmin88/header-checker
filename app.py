@@ -1,8 +1,20 @@
-"""웹 보안 헤더 점검기 서버.
+"""보안 헤더·인증서 변화 감시 서버.
 
-실행:  python app.py        → http://127.0.0.1:5000
-API :  GET /check?url=https://example.com
+실행:  python app.py           → http://127.0.0.1:5050  (감시 대시보드)
+       python app.py --demo    → 오프라인 시연 모드 (demo/ 의 저장된 기록 사용, 인터넷 불필요)
+
+화면:  /         감시 대시보드 (여러 사이트, 지난번 대비 변화, 인증서 남은 일수)
+       /single   URL 하나 즉시 검사 (기존 화면)
+API :  GET  /check?url=https://example.com    URL 하나 검사 (기존 API, 저장하지 않음)
+       GET  /api/sites                        대시보드 데이터
+       GET  /api/sites/<id>                   사이트 상세 + 변화 기록
+       POST /api/sites  {"url", "name"}       사이트 등록
+       DELETE /api/sites/<id>                 사이트 삭제
+       POST /api/scan                         전체 검사 후 기록 저장
+       POST /api/sites/<id>/scan              한 사이트만 검사
 """
+import os
+import sys
 import time
 from collections import defaultdict, deque
 
@@ -10,9 +22,13 @@ import requests
 from flask import Flask, jsonify, request, send_from_directory
 
 from checker import analyze
+from checker.monitor import dashboard, scan_site, site_detail
 from checker.ssrf import UnsafeURL
+from checker.store import Store
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+DEMO = "--demo" in sys.argv or os.environ.get("HC_DEMO") == "1"
+store = Store(demo=DEMO)
 
 # --- 아주 단순한 IP별 요청 제한 (분당 10회, 메모리 기반) ---
 RATE_LIMIT = 10
@@ -31,13 +47,33 @@ def too_many_requests(ip: str) -> bool:
     return False
 
 
+def demo_block():
+    return jsonify(error="오프라인 시연 모드에서는 새로 검사하거나 목록을 바꿀 수 없습니다. 저장된 기록만 보여줍니다."), 403
+
+
+def json_only():
+    """다른 사이트의 폼 전송으로 POST/DELETE 가 실행되지 않도록 JSON 요청만 받는다."""
+    if request.method in ("POST", "DELETE") and not request.is_json:
+        return jsonify(error="Content-Type: application/json 요청만 받습니다."), 415
+    return None
+
+
+# ---------------- 화면 ----------------
 @app.get("/")
 def index():
+    return send_from_directory("static", "dashboard.html")
+
+
+@app.get("/single")
+def single():
     return send_from_directory("static", "index.html")
 
 
+# ---------------- 기존 API: URL 하나 검사 ----------------
 @app.get("/check")
 def check():
+    if DEMO:
+        return demo_block()
     if too_many_requests(request.remote_addr or "unknown"):
         return jsonify(error="요청이 너무 많습니다. 잠시 후 다시 시도하세요."), 429
 
@@ -57,5 +93,88 @@ def check():
         return jsonify(error="사이트에 연결할 수 없습니다."), 502
 
 
+# ---------------- 감시 API ----------------
+@app.get("/api/sites")
+def api_sites():
+    return jsonify(demo=DEMO, sites=dashboard(store))
+
+
+@app.get("/api/sites/<sid>")
+def api_site(sid):
+    try:
+        d = site_detail(store, sid)
+    except ValueError:
+        d = None
+    if not d:
+        return jsonify(error="사이트를 찾을 수 없습니다."), 404
+    return jsonify(d)
+
+
+@app.post("/api/sites")
+def api_add_site():
+    if (err := json_only()):
+        return err
+    if DEMO:
+        return demo_block()
+    body = request.get_json(silent=True) or {}
+    url = (body.get("url") or "").strip()
+    if not url:
+        return jsonify(error="url이 필요합니다."), 400
+    try:
+        site = store.add_site(url, (body.get("name") or "").strip() or None)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(site), 201
+
+
+@app.delete("/api/sites/<sid>")
+def api_remove_site(sid):
+    if (err := json_only()):
+        return err
+    if DEMO:
+        return demo_block()
+    try:
+        ok = store.remove_site(sid)
+    except ValueError:
+        ok = False
+    return (jsonify(ok=True), 200) if ok else (jsonify(error="사이트를 찾을 수 없습니다."), 404)
+
+
+def _scan(sites):
+    results = []
+    for s in sites:
+        r = scan_site(store, s)
+        results.append({"id": s["id"], "name": s["name"], "ok": r["ok"],
+                        "error": r.get("error"), "changes": len(r.get("changes", []))})
+    return results
+
+
+@app.post("/api/scan")
+def api_scan_all():
+    if (err := json_only()):
+        return err
+    if DEMO:
+        return demo_block()
+    if too_many_requests(request.remote_addr or "unknown"):
+        return jsonify(error="요청이 너무 많습니다. 잠시 후 다시 시도하세요."), 429
+    return jsonify(results=_scan(store.load_sites()))
+
+
+@app.post("/api/sites/<sid>/scan")
+def api_scan_one(sid):
+    if (err := json_only()):
+        return err
+    if DEMO:
+        return demo_block()
+    if too_many_requests(request.remote_addr or "unknown"):
+        return jsonify(error="요청이 너무 많습니다. 잠시 후 다시 시도하세요."), 429
+    site = next((s for s in store.load_sites() if s["id"] == sid), None)
+    if not site:
+        return jsonify(error="사이트를 찾을 수 없습니다."), 404
+    return jsonify(results=_scan([site]))
+
+
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
+    port = int(os.environ.get("PORT", "5050"))
+    print(f" * {'오프라인 시연 모드 (demo/ 데이터)' if DEMO else '감시 모드'}  →  http://127.0.0.1:{port}")
+    app.run(host="127.0.0.1", port=port)

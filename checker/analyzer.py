@@ -19,16 +19,19 @@ TRACKED_HEADERS = (
     "x-xss-protection", "server", "x-powered-by",
 )
 
+META_CSP_KEY = "(meta) content-security-policy"  # 변화 비교용 기록 키
+
 STATUS_LABEL = {"pass": "있음", "warn": "개선 권장", "fail": "없음", "info": "참고"}
 TIER_LABEL = {"core": "핵심", "csp": "CSP", "low": "낮은 비중", "info": "참고"}
 
 
-def run_checks(headers: dict, set_cookies: list, is_https: bool) -> list:
+def run_checks(headers: dict, set_cookies: list, is_https: bool,
+               host: str | None = None, meta_csp: str | None = None) -> list:
     results = [
-        h.check_hsts(headers, is_https),
+        h.check_hsts(headers, is_https, host),
         h.check_nosniff(headers),
         h.check_frame_protection(headers),
-        h.check_csp(headers),
+        h.check_csp(headers, meta_csp),
         h.check_permissions_policy(headers),
         h.check_info_leak(headers),
     ]
@@ -79,12 +82,17 @@ def _cookie_summary(set_cookies):
 def analyze(url: str, with_cert: bool = True) -> dict:
     fetched = fetch(url)
     is_https = fetched.final_url.lower().startswith("https://")
-    results = run_checks(fetched.headers, fetched.set_cookies, is_https)
+    parsed = urlparse(fetched.final_url)
+    results = run_checks(fetched.headers, fetched.set_cookies, is_https,
+                         host=parsed.hostname, meta_csp=fetched.meta_csp)
 
     cert = None
     if with_cert and is_https:
-        parsed = urlparse(fetched.final_url)
         cert = get_cert(parsed.hostname, parsed.port or 443)
+
+    tracked = {k: fetched.headers[k] for k in TRACKED_HEADERS if k in fetched.headers}
+    if fetched.meta_csp:
+        tracked[META_CSP_KEY] = fetched.meta_csp
 
     return {
         "url": url,
@@ -94,7 +102,7 @@ def analyze(url: str, with_cert: bool = True) -> dict:
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **summarize(results),
         "checks": results,
-        "headers": {k: fetched.headers[k] for k in TRACKED_HEADERS if k in fetched.headers},
+        "headers": tracked,
         "cookies": _cookie_summary(fetched.set_cookies),
         "cert": cert,
         "cert_status": cert_status(cert),

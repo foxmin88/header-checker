@@ -1,6 +1,6 @@
 [
   {
-    "checked_at": "2026-11-26T12:58:00+00:00",
+    "checked_at": "2026-11-26T13:28:19+00:00",
     "url": "https://shop.example.com",
     "final_url": "https://shop.example.com/",
     "status_code": 200,
@@ -134,14 +134,14 @@
       "error": null,
       "subject": "shop.example.com",
       "issuer": "Let's Encrypt",
-      "not_before": "2026-11-14T12:58:00+00:00",
-      "not_after": "2027-02-12T12:58:00+00:00",
+      "not_before": "2026-11-14T13:28:19+00:00",
+      "not_after": "2027-02-12T13:28:19+00:00",
       "fingerprint_sha256": "79326c2c826c3b015f06620651347b9b937294e0d9abb820bc090089a53776f3",
       "tls_version": "TLSv1.3"
     }
   },
   {
-    "checked_at": "2026-12-03T12:58:00+00:00",
+    "checked_at": "2026-12-03T13:28:19+00:00",
     "url": "https://shop.example.com",
     "final_url": "https://shop.example.com/",
     "status_code": 200,
@@ -275,14 +275,14 @@
       "error": null,
       "subject": "shop.example.com",
       "issuer": "Let's Encrypt",
-      "not_before": "2026-11-14T12:58:00+00:00",
-      "not_after": "2027-02-12T12:58:00+00:00",
+      "not_before": "2026-11-14T13:28:19+00:00",
+      "not_after": "2027-02-12T13:28:19+00:00",
       "fingerprint_sha256": "79326c2c826c3b015f06620651347b9b937294e0d9abb820bc090089a53776f3",
       "tls_version": "TLSv1.3"
     }
   },
   {
-    "checked_at": "2026-12-10T12:58:00+00:00",
+    "checked_at": "2026-12-10T13:28:19+00:00",
     "url": "https://shop.example.com",
     "final_url": "https://shop.example.com/",
     "status_code": 200,
@@ -414,8 +414,8 @@
       "error": null,
       "subject": "shop.example.com",
       "issuer": "Let's Encrypt",
-      "not_before": "2026-11-14T12:58:00+00:00",
-      "not_after": "2027-02-12T12:58:00+00:00",
+      "not_before": "2026-11-14T13:28:19+00:00",
+      "not_after": "2027-02-12T13:28:19+00:00",
       "fingerprint_sha256": "79326c2c826c3b015f06620651347b9b937294e0d9abb820bc090089a53776f3",
       "tls_version": "TLSv1.3"
     }

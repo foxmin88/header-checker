@@ -1,6 +1,6 @@
 # 정확도 근거: 평가 기준 수정 전/후 비교
 
-측정: 2026-12-10 22:01 · 대상: 정상 운영 중인 사이트 10곳 · 다시 만들기: `python scripts/compare_accuracy.py`
+측정: 2026-12-10 22:28 · 대상: 정상 운영 중인 사이트 10곳 · 다시 만들기: `python scripts/compare_accuracy.py`
 
 ## 1. 무엇을 "정확도"로 보았나
 
@@ -49,6 +49,25 @@
 
 **요약** — v1: B 1곳, C 3곳, F 6곳 / v2: 핵심 3/3 충족 4곳, 2/3 2곳, 1개 이하 4곳
 
+### preload 목록과 HTML meta CSP 확인
+
+HSTS 헤더가 없어도 브라우저 내장 HSTS 목록(preload)에 있으면 HTTPS가 강제되고,
+CSP는 HTML `<meta>` 태그로도 설정할 수 있습니다. v2는 둘 다 확인합니다.
+(preload 목록: chromium HSTS preload (force-https), 2026-12-10 기준, 97081개)
+
+| 사이트 | HSTS 헤더 | preload 등록 | meta CSP |
+|---|---|---|---|
+| 네이버 | 있음 | 없음 | 없음 |
+| 다음 | 있음 | 없음 | 없음 |
+| 구글 | 없음 | 없음 | 없음 |
+| 카카오 | 있음 | 없음 | 없음 |
+| GitHub | 있음 | github.com | 없음 |
+| 위키백과 | 있음 | wikipedia.org | 없음 |
+| Mozilla | 있음 | 없음 | 없음 |
+| Apple | 있음 | 없음 | 없음 |
+| Microsoft | 없음 | 없음 | 없음 |
+| Cloudflare | 있음 | cloudflare.com | 없음 |
+
 ### 읽는 법
 - **v1**은 모든 항목 점수를 더해 A~F 한 글자로 요약했습니다. CSP 하나가 25/85점(29%)이라 CSP가 없으면
   다른 항목이 모두 좋아도 C 이하가 되고, 브라우저가 기본값으로 처리하는 Referrer-Policy까지 감점했습니다.
@@ -71,11 +90,12 @@
 | X-XSS-Protection | 없음 | 참고(감점 없음) | 주요 브라우저가 지원 중단. 오히려 `0` 또는 제거가 권장됨 |
 | Permissions-Policy | 5점 | 낮은 비중 | 카메라·마이크 등 기능 제한. 대부분 사이트는 해당 기능을 안 씀 |
 
-## 5. 한계 (발표 때 솔직하게 말할 부분)
+## 5. 한계
 
-- **HSTS preload**: 구글처럼 브라우저에 내장된 HSTS 목록(preload)에 등록된 사이트는 헤더 없이도 보호됩니다.
-  이 도구는 preload 목록을 확인하지 않으므로 이런 사이트는 HSTS "없음"으로 표시됩니다.
-- **HTML `<meta>` CSP**: 본문을 읽지 않으므로 `<meta http-equiv="Content-Security-Policy">` 는 인식하지 못합니다.
+- **preload 목록은 저장해 둔 사본**: 크로미움 공식 목록을 받아 `checker/data/hsts_preload.txt.gz` 로 넣어 두었습니다.
+  인터넷 없이 동작하는 대신, 최신 상태는 `python scripts/update_hsts_preload.py` 로 갱신해야 합니다.
+  (구글 `google.com` 은 이 목록에 없어서 HSTS "없음"이 맞는 판정입니다.)
+- **meta CSP 는 `<head>` 안만**: 본문 앞부분(`</head>` 까지, 최대 256KB)만 읽습니다.
 - **서버가 도구에 다른 응답을 주는 경우**: 측정 당시 Microsoft는 이 도구의 요청에 브라우저와 다른
   정적 페이지(`Server: AkamaiNetStorage`)를 돌려줘 핵심 0/3이 나왔습니다. 도구는 받은 응답을 정확히 읽었지만
   (2절 100% 일치), 그 응답이 실제 사용자가 받는 페이지와 다를 수 있습니다.

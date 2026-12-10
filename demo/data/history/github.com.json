@@ -1,6 +1,6 @@
 [
   {
-    "checked_at": "2026-12-10T12:57:49+00:00",
+    "checked_at": "2026-12-10T13:28:20+00:00",
     "url": "https://github.com",
     "final_url": "https://github.com",
     "status_code": 200,
@@ -21,7 +21,7 @@
         "status": "pass",
         "points": 10,
         "max": 10,
-        "message": "HTTPS 강제가 설정되어 있습니다.",
+        "message": "HTTPS 강제가 설정되어 있습니다. 브라우저 내장 HSTS 목록(preload)에 github.com 이(가) 등록되어 있습니다.",
         "fix": "",
         "value": "max-age=31536000; includeSubdomains; preload",
         "status_label": "있음",
@@ -159,7 +159,7 @@
     }
   },
   {
-    "checked_at": "2026-12-10T12:57:49+00:00",
+    "checked_at": "2026-12-10T13:28:20+00:00",
     "url": "https://github.com",
     "final_url": "https://github.com",
     "status_code": 200,
@@ -180,7 +180,7 @@
         "status": "pass",
         "points": 10,
         "max": 10,
-        "message": "HTTPS 강제가 설정되어 있습니다.",
+        "message": "HTTPS 강제가 설정되어 있습니다. 브라우저 내장 HSTS 목록(preload)에 github.com 이(가) 등록되어 있습니다.",
         "fix": "",
         "value": "max-age=31536000; includeSubdomains; preload",
         "status_label": "있음",

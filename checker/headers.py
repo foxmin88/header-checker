@@ -9,6 +9,8 @@
 status: pass(있음) / warn(개선 권장) / fail(없음) / info(참고)
 """
 
+from . import preload
+
 # 항목별 배점. info 항목은 0점이라 점수에 영향이 없다.
 WEIGHTS = {
     "hsts": 10, "nosniff": 10, "frame": 10,   # core
@@ -26,15 +28,25 @@ def _result(id_, tier, name, status, points, message, fix="", value=None):
     }
 
 
-def check_hsts(headers, is_https):
+def check_hsts(headers, is_https, host=None):
     name = "Strict-Transport-Security (HSTS)"
     value = headers.get("strict-transport-security")
     if not is_https:
         return _result("hsts", "core", name, "fail", 0,
                        "HTTPS를 쓰지 않아 HSTS를 적용할 수 없습니다.",
                        "사이트 전체를 HTTPS로 전환하세요.", value)
+    pre = preload.lookup(host)
+    pre_note = ""
+    if pre:
+        scope = f"{pre['domain']} (서브도메인 포함)" if pre["include_subdomains"] and pre["domain"] != host else pre["domain"]
+        pre_note = f"브라우저 내장 HSTS 목록(preload)에 {scope} 이(가) 등록되어 있습니다."
     if not value:
-        return _result("hsts", "core", name, "fail", 0, "HSTS 헤더가 없습니다.",
+        if pre:
+            return _result("hsts", "core", name, "pass", 10,
+                           "HSTS 헤더는 없지만 " + pre_note + " 브라우저가 처음부터 HTTPS로만 접속합니다.",
+                           value="(preload) " + pre["domain"])
+        return _result("hsts", "core", name, "fail", 0,
+                       "HSTS 헤더가 없고, 브라우저 내장 HSTS 목록(preload)에도 없습니다.",
                        "Strict-Transport-Security: max-age=31536000; includeSubDomains")
     max_age = 0
     for part in value.split(";"):
@@ -45,10 +57,15 @@ def check_hsts(headers, is_https):
             except ValueError:
                 pass
     if max_age < 15552000:  # 180일
+        if pre:
+            return _result("hsts", "core", name, "pass", 10,
+                           f"max-age가 짧지만({max_age}초) " + pre_note, value=value)
         return _result("hsts", "core", name, "warn", 5,
                        f"max-age가 짧습니다 ({max_age}초, 권장 180일 이상).",
                        "max-age를 31536000(1년)으로 늘리세요.", value)
     note = "" if "includesubdomains" in value.lower() else " (includeSubDomains 없음: 서브도메인은 각자 설정 필요)"
+    if pre:
+        note += " " + pre_note
     return _result("hsts", "core", name, "pass", 10, "HTTPS 강제가 설정되어 있습니다." + note, value=value)
 
 
@@ -81,10 +98,15 @@ def check_frame_protection(headers):
                    "X-Frame-Options: SAMEORIGIN 또는 CSP frame-ancestors 'self'", value)
 
 
-def check_csp(headers):
+def check_csp(headers, meta_csp=None):
     name = "Content-Security-Policy (CSP)"
     value = headers.get("content-security-policy")
     report_only = headers.get("content-security-policy-report-only")
+    via = ""
+    if not value and meta_csp:
+        # HTML <meta http-equiv="Content-Security-Policy"> 도 브라우저가 적용한다
+        # (단, frame-ancestors·report-uri 는 meta 에서 무시되므로 프레임 차단에는 쓰지 않음)
+        value, via = meta_csp, " (HTML meta 태그로 설정)"
     if not value:
         if report_only:
             return _result("csp", "csp", name, "warn", 5,
@@ -114,13 +136,13 @@ def check_csp(headers):
             problems.append(f"{script_rule_name} 와일드카드")
     if script_rule is None:
         return _result("csp", "csp", name, "warn", 10,
-                       "CSP가 있지만 스크립트 출처(default-src/script-src)를 제한하지 않습니다.",
+                       "CSP가 있지만 스크립트 출처(default-src/script-src)를 제한하지 않습니다." + via,
                        "default-src 또는 script-src 를 추가하세요.", value)
     if problems:
         return _result("csp", "csp", name, "warn", 12,
-                       "CSP가 있지만 효과를 약하게 만드는 설정이 있습니다: " + ", ".join(problems),
+                       "CSP가 있지만 효과를 약하게 만드는 설정이 있습니다: " + ", ".join(problems) + via,
                        "unsafe-inline/eval 대신 nonce 또는 hash를 사용하세요.", value)
-    return _result("csp", "csp", name, "pass", 20, "CSP로 스크립트 출처가 제한됩니다.", value=value)
+    return _result("csp", "csp", name, "pass", 20, "CSP로 스크립트 출처가 제한됩니다." + via, value=value)
 
 
 def check_permissions_policy(headers):

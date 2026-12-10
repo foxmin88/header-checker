@@ -1,6 +1,6 @@
 [
   {
-    "checked_at": "2026-11-10T12:58:00+00:00",
+    "checked_at": "2026-11-10T13:28:19+00:00",
     "url": "https://help.example.net",
     "final_url": "https://help.example.net/",
     "status_code": 200,
@@ -134,14 +134,14 @@
       "error": null,
       "subject": "help.example.net",
       "issuer": "Sectigo Limited",
-      "not_before": "2026-09-14T12:58:00+00:00",
-      "not_after": "2026-12-13T12:58:00+00:00",
+      "not_before": "2026-09-14T13:28:19+00:00",
+      "not_after": "2026-12-13T13:28:19+00:00",
       "fingerprint_sha256": "d6ff1353f02df675a3769eb4831216b8e9c1ea11d128bc24e60edff3aa127016",
       "tls_version": "TLSv1.3"
     }
   },
   {
-    "checked_at": "2026-12-05T12:58:00+00:00",
+    "checked_at": "2026-12-05T13:28:19+00:00",
     "url": "https://help.example.net",
     "final_url": "https://help.example.net/",
     "status_code": 200,
@@ -275,14 +275,14 @@
       "error": null,
       "subject": "help.example.net",
       "issuer": "Sectigo Limited",
-      "not_before": "2026-09-14T12:58:00+00:00",
-      "not_after": "2026-12-13T12:58:00+00:00",
+      "not_before": "2026-09-14T13:28:19+00:00",
+      "not_after": "2026-12-13T13:28:19+00:00",
       "fingerprint_sha256": "d6ff1353f02df675a3769eb4831216b8e9c1ea11d128bc24e60edff3aa127016",
       "tls_version": "TLSv1.3"
     }
   },
   {
-    "checked_at": "2026-12-10T12:58:00+00:00",
+    "checked_at": "2026-12-10T13:28:19+00:00",
     "url": "https://help.example.net",
     "final_url": "https://help.example.net/",
     "status_code": 200,
@@ -416,8 +416,8 @@
       "error": null,
       "subject": "help.example.net",
       "issuer": "DigiCert Inc",
-      "not_before": "2027-03-10T12:58:00+00:00",
-      "not_after": "2027-06-08T12:58:00+00:00",
+      "not_before": "2027-03-10T13:28:19+00:00",
+      "not_after": "2027-06-08T13:28:19+00:00",
       "fingerprint_sha256": "cd6218e593e9f11db35af090ca150e5308953b710e6dcd44eee598d635548986",
       "tls_version": "TLSv1.3"
     }

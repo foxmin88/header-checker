@@ -15,7 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from checker.analyzer import run_checks, summarize  # noqa: E402
+from urllib.parse import urlparse  # noqa: E402
+
 from checker.fetcher import USER_AGENT, fetch  # noqa: E402
+from checker.preload import list_info, lookup  # noqa: E402
 from scripts.legacy.analyzer_v1 import run_checks as run_v1  # noqa: E402
 from scripts.legacy.analyzer_v1 import summarize as summarize_v1  # noqa: E402
 
@@ -55,7 +58,7 @@ def curl_headers(url):
 
 
 def main():
-    rows, agree_rows = [], []
+    rows, agree_rows, extra_rows = [], [], []
     v1_grades, v2_core = [], []
     total_cmp = total_agree = 0
     for name, url in SITES:
@@ -67,7 +70,12 @@ def main():
         https = f.final_url.startswith("https://")
         v1 = run_v1(f.headers, f.set_cookies, https)
         s1 = summarize_v1(v1)
-        v2 = run_checks(f.headers, f.set_cookies, https)
+        host = urlparse(f.final_url).hostname
+        v2 = run_checks(f.headers, f.set_cookies, https, host=host, meta_csp=f.meta_csp)
+        pre = lookup(host)
+        extra_rows.append(
+            f"| {name} | {'있음' if 'strict-transport-security' in f.headers else '없음'} "
+            f"| {pre['domain'] if pre else '없음'} | {'있음' if f.meta_csp else '없음'} |")
         s2 = summarize(v2)
         v1_grades.append(s1["grade"])
         v2_core.append(s2["core_passed"])
@@ -133,6 +141,16 @@ def main():
 
 {summary_line}
 
+### preload 목록과 HTML meta CSP 확인
+
+HSTS 헤더가 없어도 브라우저 내장 HSTS 목록(preload)에 있으면 HTTPS가 강제되고,
+CSP는 HTML `<meta>` 태그로도 설정할 수 있습니다. v2는 둘 다 확인합니다.
+(preload 목록: {list_info()})
+
+| 사이트 | HSTS 헤더 | preload 등록 | meta CSP |
+|---|---|---|---|
+{chr(10).join(extra_rows)}
+
 ### 읽는 법
 - **v1**은 모든 항목 점수를 더해 A~F 한 글자로 요약했습니다. CSP 하나가 25/85점(29%)이라 CSP가 없으면
   다른 항목이 모두 좋아도 C 이하가 되고, 브라우저가 기본값으로 처리하는 Referrer-Policy까지 감점했습니다.
@@ -155,11 +173,12 @@ def main():
 | X-XSS-Protection | 없음 | 참고(감점 없음) | 주요 브라우저가 지원 중단. 오히려 `0` 또는 제거가 권장됨 |
 | Permissions-Policy | 5점 | 낮은 비중 | 카메라·마이크 등 기능 제한. 대부분 사이트는 해당 기능을 안 씀 |
 
-## 5. 한계 (발표 때 솔직하게 말할 부분)
+## 5. 한계
 
-- **HSTS preload**: 구글처럼 브라우저에 내장된 HSTS 목록(preload)에 등록된 사이트는 헤더 없이도 보호됩니다.
-  이 도구는 preload 목록을 확인하지 않으므로 이런 사이트는 HSTS "없음"으로 표시됩니다.
-- **HTML `<meta>` CSP**: 본문을 읽지 않으므로 `<meta http-equiv="Content-Security-Policy">` 는 인식하지 못합니다.
+- **preload 목록은 저장해 둔 사본**: 크로미움 공식 목록을 받아 `checker/data/hsts_preload.txt.gz` 로 넣어 두었습니다.
+  인터넷 없이 동작하는 대신, 최신 상태는 `python scripts/update_hsts_preload.py` 로 갱신해야 합니다.
+  (구글 `google.com` 은 이 목록에 없어서 HSTS "없음"이 맞는 판정입니다.)
+- **meta CSP 는 `<head>` 안만**: 본문 앞부분(`</head>` 까지, 최대 256KB)만 읽습니다.
 - **서버가 도구에 다른 응답을 주는 경우**: 측정 당시 Microsoft는 이 도구의 요청에 브라우저와 다른
   정적 페이지(`Server: AkamaiNetStorage`)를 돌려줘 핵심 0/3이 나왔습니다. 도구는 받은 응답을 정확히 읽었지만
   (2절 100% 일치), 그 응답이 실제 사용자가 받는 페이지와 다를 수 있습니다.

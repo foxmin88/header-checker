@@ -11,6 +11,7 @@ SECURITY_HEADERS = {
     "strict-transport-security", "content-security-policy",
     "content-security-policy-report-only", "x-frame-options",
     "x-content-type-options", "referrer-policy", "permissions-policy",
+    "(meta) content-security-policy",
 }
 STATUS_RANK = {"fail": 0, "warn": 1, "pass": 2}
 _NONCE = re.compile(r"'nonce-[^']*'", re.I)

@@ -2,6 +2,8 @@
 import json
 import sys
 
+import requests
+
 from checker import analyze
 from checker.ssrf import UnsafeURL
 
@@ -22,8 +24,14 @@ def main():
     except UnsafeURL as e:
         print(f"검사할 수 없는 URL: {e}")
         sys.exit(2)
-    except Exception as e:
-        print(f"요청 실패: {e}")
+    except requests.exceptions.SSLError:
+        print("요청 실패: TLS 인증서 오류로 연결할 수 없습니다.")
+        sys.exit(3)
+    except requests.exceptions.Timeout:
+        print("요청 실패: 응답 시간이 초과되었습니다.")
+        sys.exit(3)
+    except requests.exceptions.RequestException as e:
+        print(f"요청 실패: 사이트에 연결할 수 없습니다. ({e.__class__.__name__})")
         sys.exit(3)
 
     if "--json" in sys.argv:

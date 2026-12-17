@@ -88,7 +88,7 @@ def analyze(url: str, with_cert: bool = True) -> dict:
 
     cert = None
     if with_cert and is_https:
-        cert = get_cert(parsed.hostname, parsed.port or 443)
+        cert = get_cert(parsed.hostname, parsed.port or 443, ip=fetched.ip)  # 헤더를 받은 서버와 같은 IP
 
     tracked = {k: fetched.headers[k] for k in TRACKED_HEADERS if k in fetched.headers}
     if fetched.meta_csp:

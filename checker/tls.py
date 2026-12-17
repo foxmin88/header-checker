@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 import certifi
 
-from .ssrf import validate_url
+from .ssrf import check_ip, resolve
 
 TIMEOUT = 5
 EXPIRY_WARN_DAYS = 30
@@ -27,13 +27,17 @@ def days_left(not_after_iso: str, now: datetime | None = None) -> int:
     return (end - now).days
 
 
-def get_cert(host: str, port: int = 443) -> dict:
-    """인증서 정보를 dict로 반환한다. 연결이나 검증에 실패해도 예외 대신 error 필드를 채운다."""
-    validate_url(f"https://{host}:{port}/")  # 내부망 주소 차단 (SSRF)
+def get_cert(host: str, port: int = 443, ip: str | None = None) -> dict:
+    """인증서 정보를 dict로 반환한다. 연결이나 검증에 실패해도 예외 대신 error 필드를 채운다.
+
+    ip 를 주면 (헤더를 받은 IP) DNS를 다시 조회하지 않고 그 IP로 접속한다.
+    없으면 직접 조회해 검사를 통과한 IP로 접속한다. 어느 쪽이든 내부망 주소는 차단 (SSRF, DNS rebinding).
+    """
+    ip = check_ip(ip) if ip else resolve(f"https://{host}:{port}/").ip
     # python.org 설치본은 시스템 인증서를 못 찾는 경우가 있어 requests와 같은 certifi 묶음을 쓴다
     ctx = ssl.create_default_context(cafile=certifi.where())
     try:
-        with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
+        with socket.create_connection((ip, port), timeout=TIMEOUT) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
                 cert = tls.getpeercert()
                 der = tls.getpeercert(binary_form=True)

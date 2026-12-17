@@ -5,6 +5,7 @@
 
 가상 사이트는 예약 도메인(example.com/org/net)을 쓰고 이름에 '시연용'을 붙여 실제 사이트와 구분한다.
 실제 사이트 기록은 가공하지 않은 실제 검사 결과다.
+알림 기록(demo/data/alerts.json)은 저장된 검사 기록을 시간순으로 실제 알림 판단 로직(checker/notify.py)에 다시 넣어 만든다.
 """
 import hashlib
 import json
@@ -15,7 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from checker import notify  # noqa: E402
 from checker.analyzer import run_checks, summarize  # noqa: E402
+from checker.diff import diff_records  # noqa: E402
 from checker.monitor import scan_site  # noqa: E402
 from checker.store import ROOT, Store, site_id  # noqa: E402
 
@@ -88,6 +91,22 @@ def make_fake(store: Store, now: datetime):
     _write(store, url, recs)
 
 
+def make_alerts(store: Store) -> int:
+    """각 사이트의 기록을 처음부터 다시 검사한 것처럼 알림 판단에 넣어 알림 기록을 만든다."""
+    alerts = []
+    for site in store.load_sites():
+        state, prev = None, None
+        for rec in store.history(site["id"]):
+            result = {"ok": True, "record": rec, "changes": diff_records(prev, rec)}
+            alert, state = notify.evaluate(site, result, state, now=datetime.fromisoformat(rec["checked_at"]))
+            if alert:
+                alerts.append(alert)
+            prev = rec
+    alerts.sort(key=lambda a: a["time"])
+    store.alerts_file.write_text(json.dumps(alerts, ensure_ascii=False, indent=2), encoding="utf-8")
+    return len(alerts)
+
+
 def _write(store, url, recs):
     path = store.history_dir / f"{site_id(url)}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,6 +130,7 @@ def main():
 
     make_fake(store, now)
     store.save_sites([{**s, "id": site_id(s["url"])} for s in REAL_SITES + FAKE_SITES])
+    print("알림 기록:", make_alerts(store), "건")
     missing = [s["name"] for s in REAL_SITES if not (store.history_dir / f"{site_id(s['url'])}.json").exists()]
     print("시연 데이터 생성 완료:", DEMO)
     if missing:

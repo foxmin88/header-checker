@@ -1,6 +1,7 @@
 """등록된 사이트를 검사해 기록하고, 화면에 보여줄 요약(최신 상태 + 지난번 대비 변화)을 만든다."""
 import requests
 
+from . import notify
 from .analyzer import analyze
 from .diff import diff_records
 from .ssrf import UnsafeURL
@@ -33,8 +34,32 @@ def scan_site(store: Store, site: dict) -> dict:
     return {"site": site, "ok": True, "first": not history, "changes": changes, "record": record}
 
 
+def scan_round(store: Store, sites: list | None = None) -> dict:
+    """사이트들을 검사·저장하고 알릴 일을 골라 기록한다. 수동 검사와 자동 검사 모두 이 함수를 쓴다.
+
+    (수동 검사에서 찾은 변화도 기록해야 한다: 다음 검사는 이번 기록과 비교하므로 같은 변화를 다시 찾지 않음)
+    반환: {"results": [scan_site 결과], "alerts": [새 알림]}
+    """
+    with store.lock():
+        full = sites is None
+        sites = store.load_sites() if full else sites
+        results = [scan_site(store, s) for s in sites]
+        state = store.alert_state()
+        if full:  # 전체 검사 때 목록에서 삭제된 사이트의 알림 상태 정리
+            ids = {s["id"] for s in sites}
+            state = {k: v for k, v in state.items() if k in ids}
+        new_alerts = []
+        for site, res in zip(sites, results):
+            alert, state[site["id"]] = notify.evaluate(site, res, state.get(site["id"]))
+            if alert:
+                new_alerts.append(alert)
+        store.append_alerts(new_alerts)
+        store.save_alert_state(state)
+    return {"results": results, "alerts": new_alerts}
+
+
 def scan_all(store: Store) -> list:
-    return [scan_site(store, s) for s in store.load_sites()]
+    return scan_round(store)["results"]
 
 
 def site_summary(store: Store, site: dict) -> dict:

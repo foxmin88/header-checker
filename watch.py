@@ -3,20 +3,26 @@
   python watch.py list                 등록된 사이트와 최신 상태
   python watch.py add <url> [이름]      사이트 등록
   python watch.py remove <id>          사이트 삭제
-  python watch.py scan                 전체 검사 → 기록 저장 → 지난번과 달라진 점 출력
+  python watch.py scan                 전체 검사 → 기록 저장 → 지난번과 달라진 점·새 알림 출력
+  python watch.py run --every 1h       자동 검사: 주기마다 scan 반복, 새 알림이 있으면 터미널 벨 (중지: Ctrl+C, 최소 1m)
   python watch.py show <id>            사이트 상세 (항목별 상태, 변화 기록)
+  python watch.py alerts [-n 20]       최근 알림 기록
   python watch.py export [id] [--csv] [-o 파일]
                                        결과 내보내기: id 없으면 전체 요약 JSON, id 있으면 그 사이트 전체 기록 JSON,
                                        --csv 면 전체 요약 CSV. -o 가 없으면 화면(표준 출력)에 출력
 
-  --demo  를 붙이면 demo/ 폴더의 시연 데이터를 사용 (인터넷 불필요, scan 불가)
+  --demo  를 붙이면 demo/ 폴더의 시연 데이터를 사용 (인터넷 불필요, scan·run 불가)
 """
 import sys
+import time
+from datetime import datetime, timedelta
 
 import json
 
+from checker import notify
 from checker.export import export_all, export_csv, export_site
-from checker.monitor import dashboard, scan_all, site_detail
+from checker.monitor import dashboard, scan_round, site_detail
+from checker.schedule import describe, parse_interval
 from checker.store import Store
 from checker.tls import cert_status
 
@@ -48,13 +54,25 @@ def cmd_list(store):
         print_changes(r["changes"], "      ")
 
 
+def print_alerts(alerts):
+    if not alerts:
+        print("\n새 알림: 없음")
+        return
+    print(f"\n새 알림 {len(alerts)}건 (전체 내용: python watch.py alerts)")
+    for a in alerts:
+        more = f" 외 {len(a['lines']) - 1}건" if len(a["lines"]) > 1 else ""
+        print(f"  [{notify.LEVEL_LABEL[a['level']]}] {a['site']['name']} — {a['lines'][0]['text']}{more}")
+
+
 def cmd_scan(store):
+    """전체 검사. 새 알림 수 반환 (등록된 사이트가 없으면 None)."""
     sites = store.load_sites()
     if not sites:
         print("등록된 사이트가 없습니다.  python watch.py add <url>")
-        return
+        return None
     print(f"{len(sites)}개 사이트 검사 중...\n")
-    for res in scan_all(store):
+    out = scan_round(store)
+    for res in out["results"]:
         s = res["site"]
         if not res["ok"]:
             print(f"✗ {s['name']}: {res['error']}")
@@ -65,6 +83,57 @@ def cmd_scan(store):
             print("    첫 검사 (비교할 이전 기록 없음)")
         else:
             print_changes(res["changes"])
+    print_alerts(out["alerts"])
+    return len(out["alerts"])
+
+
+def cmd_run(store, rest):
+    """주기마다 scan 반복. 이전 검사가 끝난 시점부터 주기를 센다."""
+    value = None
+    for i, a in enumerate(rest):
+        if a == "--every" and i + 1 < len(rest):
+            value = rest[i + 1]
+        elif a.startswith("--every="):
+            value = a.split("=", 1)[1]
+    try:
+        every = parse_interval(value)
+    except ValueError as e:
+        print(e)
+        sys.exit(1)
+    if not every:
+        print("주기를 지정하세요. 예: python watch.py run --every 1h  (단위 s, m, h, d / 최소 1m)")
+        sys.exit(1)
+    print(f"자동 검사: {describe(every)}마다 · 새 알림이 있으면 터미널 벨 · 중지: Ctrl+C")
+    try:
+        while True:
+            print(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} =====")
+            new = cmd_scan(store)
+            if new is None:
+                print("(사이트를 등록하면 다음 주기부터 검사합니다)")
+            elif new:
+                print("\a", end="", flush=True)  # 터미널 벨 (소리 또는 깜빡임): 새 알림이 있을 때만
+            print(f"\n다음 검사: {datetime.now() + timedelta(seconds=every):%H:%M:%S}")
+            time.sleep(every)
+    except KeyboardInterrupt:
+        print("\n자동 검사를 중지했습니다.")
+
+
+def cmd_alerts(store, rest):
+    limit = 20
+    if "-n" in rest and rest.index("-n") + 1 < len(rest):
+        try:
+            limit = max(1, int(rest[rest.index("-n") + 1]))
+        except ValueError:
+            print("-n 뒤에는 숫자가 필요합니다. 예: python watch.py alerts -n 50")
+            sys.exit(1)
+    items = store.alerts(limit=limit)
+    if not items:
+        print("알림 기록이 없습니다.")
+        return
+    for a in items:
+        print(f"{a['time']}  [{notify.LEVEL_LABEL[a['level']]}] {a['site']['name']} ({a['site']['id']})")
+        for line in a["lines"]:
+            print(f"    {notify.MARK.get(line['impact'], '[~]')} {line['text']}")
 
 
 def cmd_show(store, sid):
@@ -134,11 +203,16 @@ def main():
     cmd, rest = args[0], args[1:]
     if cmd == "list":
         cmd_list(store)
-    elif cmd == "scan":
+    elif cmd in ("scan", "run"):
         if demo:
-            print("시연 모드에서는 새로 검사하지 않습니다. 저장된 기록을 보려면 list / show 를 쓰세요.")
+            print("시연 모드에서는 새로 검사하지 않습니다. 저장된 기록을 보려면 list / show / alerts 를 쓰세요.")
             sys.exit(1)
-        cmd_scan(store)
+        if cmd == "scan":
+            cmd_scan(store)
+        else:
+            cmd_run(store, rest)
+    elif cmd == "alerts":
+        cmd_alerts(store, rest)
     elif cmd == "add" and rest:
         try:
             s = store.add_site(rest[0], " ".join(rest[1:]) or None)

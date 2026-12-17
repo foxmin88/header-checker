@@ -1,0 +1,128 @@
+[
+  {
+    "time": "2026-12-07T10:12:52+00:00",
+    "site": {
+      "id": "blog.example.org",
+      "name": "(시연용) 회사 블로그",
+      "url": "https://blog.example.org"
+    },
+    "level": "warn",
+    "lines": [
+      {
+        "impact": "warn",
+        "text": "인증서 22일 남음 (만료 임박)"
+      }
+    ]
+  },
+  {
+    "time": "2026-12-10T13:28:21+00:00",
+    "site": {
+      "id": "ko.wikipedia.org",
+      "name": "위키백과",
+      "url": "https://ko.wikipedia.org"
+    },
+    "level": "warn",
+    "lines": [
+      {
+        "impact": "warn",
+        "text": "인증서 23일 남음 (만료 임박)"
+      }
+    ]
+  },
+  {
+    "time": "2026-12-12T10:12:52+00:00",
+    "site": {
+      "id": "help.example.net",
+      "name": "(시연용) 고객센터",
+      "url": "https://help.example.net"
+    },
+    "level": "warn",
+    "lines": [
+      {
+        "impact": "warn",
+        "text": "인증서 8일 남음 (만료 임박)"
+      }
+    ]
+  },
+  {
+    "time": "2026-12-17T10:12:52+00:00",
+    "site": {
+      "id": "shop.example.com",
+      "name": "(시연용) 쇼핑몰",
+      "url": "https://shop.example.com"
+    },
+    "level": "bad",
+    "lines": [
+      {
+        "impact": "bad",
+        "text": "content-security-policy 헤더가 사라짐"
+      },
+      {
+        "impact": "bad",
+        "text": "x-frame-options 헤더가 사라짐"
+      },
+      {
+        "impact": "bad",
+        "text": "프레임 삽입 차단 (X-Frame-Options / frame-ancestors): 있음 → 없음"
+      },
+      {
+        "impact": "bad",
+        "text": "Content-Security-Policy (CSP): 있음 → 없음"
+      }
+    ]
+  },
+  {
+    "time": "2026-12-17T10:12:52+00:00",
+    "site": {
+      "id": "blog.example.org",
+      "name": "(시연용) 회사 블로그",
+      "url": "https://blog.example.org"
+    },
+    "level": "warn",
+    "lines": [
+      {
+        "impact": "good",
+        "text": "x-content-type-options 헤더가 추가됨"
+      },
+      {
+        "impact": "good",
+        "text": "X-Content-Type-Options: 없음 → 있음"
+      },
+      {
+        "impact": "warn",
+        "text": "인증서 12일 남음 (만료 임박)"
+      }
+    ]
+  },
+  {
+    "time": "2026-12-17T10:12:52+00:00",
+    "site": {
+      "id": "help.example.net",
+      "name": "(시연용) 고객센터",
+      "url": "https://help.example.net"
+    },
+    "level": "bad",
+    "lines": [
+      {
+        "impact": "neutral",
+        "text": "strict-transport-security 값이 바뀜"
+      },
+      {
+        "impact": "bad",
+        "text": "Strict-Transport-Security (HSTS): 있음 → 개선 권장"
+      },
+      {
+        "impact": "neutral",
+        "text": "인증서가 교체됨 (지문 변경)"
+      },
+      {
+        "impact": "neutral",
+        "text": "발급 기관 변경: Sectigo Limited → DigiCert Inc"
+      },
+      {
+        "impact": "good",
+        "text": "만료일 변경: 2026-12-20 → 2027-06-15"
+      }
+    ]
+  }
+]
